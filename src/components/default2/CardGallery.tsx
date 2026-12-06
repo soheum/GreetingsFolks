@@ -390,7 +390,7 @@ export function CardGallery() {
         setSymbolMenuOpen(false);
       }
     };
-    const onPointerDown = (event: PointerEvent) => {
+    const onPointerDown = (event: globalThis.PointerEvent) => {
       if (!symbolMenuRef.current?.contains(event.target as Node)) {
         setSymbolMenuOpen(false);
       }
