@@ -22,3 +22,4 @@ alter table public.sent_cards enable row level security;
 
 create index if not exists sent_cards_token_idx on public.sent_cards (token);
 create unique index if not exists sent_cards_ref_number_idx on public.sent_cards (ref_number);
+create index if not exists sent_cards_created_at_idx on public.sent_cards (created_at);

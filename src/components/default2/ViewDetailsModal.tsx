@@ -5,6 +5,7 @@ import { Fragment, useEffect, type ReactNode } from "react";
 import { getViewDetailsCopy } from "@/data/view-details";
 import { useLocale } from "@/lib/locale";
 import { preventArtworkContextMenu } from "@/lib/artwork-protection";
+import { Button } from "../Button";
 
 const BOJAGI_HREF =
   "https://collections.vam.ac.uk/item/O1241357/wrapping-cloth/";
@@ -138,6 +139,24 @@ export function ViewDetailsModal({
           sizes="(max-width: 640px) 24rem, 26rem"
         />
 
+        <Button
+          variant="outline"
+          onClick={onClose}
+          aria-label="Close"
+          className="absolute top-3 right-3 z-20 !min-w-0 size-8 !p-0 text-black"
+        >
+          <svg
+            aria-hidden
+            viewBox="0 0 24 24"
+            className="h-4 w-4 shrink-0 text-black"
+          >
+            <path
+              fill="currentColor"
+              d="M6.23 5.17a.75.75 0 0 1 1.06 0L12 9.88l4.71-4.71a.75.75 0 1 1 1.06 1.06L13.06 10.94l4.71 4.71a.75.75 0 1 1-1.06 1.06L12 12l-4.71 4.71a.75.75 0 0 1-1.06-1.06l4.71-4.71-4.71-4.71a.75.75 0 0 1 0-1.06Z"
+            />
+          </svg>
+        </Button>
+
         <div className="relative z-10 flex min-h-0 flex-1 flex-col">
           <div className="flex-1 overflow-y-auto overscroll-contain px-8 pt-10 pb-8 sm:px-8 sm:pt-12 sm:pb-6">
             <div className="mx-auto flex max-w-md flex-col items-center text-center">
@@ -182,7 +201,7 @@ export function ViewDetailsModal({
                   className="mt-8 aspect-square w-full max-w-xs border border-dashed border-neutral-300 bg-neutral-100/70"
                 />
               )}
-              <p className="mt-2 font-meta text-xs text-neutral-600">
+              <p className="mt-2 text-xs text-neutral-600">
                 {copy.imageHref ? (
                   <a
                     href={copy.imageHref}
@@ -199,14 +218,14 @@ export function ViewDetailsModal({
                 {copy.sourceCredit}
               </p>
 
-              <div className="mt-4 space-y-1 text-neutral-600 [&_p]:text-sm">
+              <div className="mt-8 space-y-1 text-neutral-600 [&_p]:text-sm">
                 <p className="font-medium text-neutral-800">
                   {copy.meaningsLabel}
                 </p>
                 <p>{copy.meanings}</p>
               </div>
 
-              <div className="mt-4 space-y-1 text-neutral-600 [&_p]:text-sm">
+              <div className="mt-8 space-y-1 text-neutral-600 [&_p]:text-sm">
                 <p className="font-medium text-neutral-800">
                   {locale === "ko" ? "설명" : "Description"}
                 </p>

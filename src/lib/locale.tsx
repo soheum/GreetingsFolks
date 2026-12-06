@@ -46,6 +46,17 @@ type UiMessages = {
   footerCta: string;
   footerCollab: string;
   footerCollabKoLine: string;
+  categoryCelebrations: string;
+  categoryGetWell: string;
+  categoryThinkingOfYou: string;
+  categoryCongratulations: string;
+  categoryGoodLuck: string;
+  viewAll: string;
+  landingService: string;
+  landingStory: string;
+  landingCta: string;
+  menuSendLetter: string;
+  menu: string;
 };
 
 const UI: Record<Locale, UiMessages> = {
@@ -101,6 +112,17 @@ const UI: Record<Locale, UiMessages> = {
     footerCta: "Pick up your card & ink your love into words!",
     footerCollab: "COLLABORATIONs and INQUIRIEs email only",
     footerCollabKoLine: "협업문의 & 문의는 이메일로만 받습니다",
+    categoryCelebrations: "Celebrations",
+    categoryGetWell: "Get well",
+    categoryThinkingOfYou: "Thinking of you",
+    categoryCongratulations: "Congratulations",
+    categoryGoodLuck: "Good luck",
+    viewAll: "View all",
+    landingService: "Our service",
+    landingStory: "Our story",
+    landingCta: "Send a letter",
+    menuSendLetter: "Send a letter",
+    menu: "Menu",
   },
   ko: {
     ourService: "서비스 소개",
@@ -153,6 +175,17 @@ const UI: Record<Locale, UiMessages> = {
     footerCta: "카드를 골라 당신의 마음을 글로 전해보세요!",
     footerCollab: "협업·문의는 이메일로만 받습니다",
     footerCollabKoLine: "COLLABORATIONs and INQUIRIEs email only",
+    categoryCelebrations: "기념일",
+    categoryGetWell: "건강",
+    categoryThinkingOfYou: "풍요",
+    categoryCongratulations: "축하",
+    categoryGoodLuck: "행운",
+    viewAll: "모두 보기",
+    landingService: "서비스 소개",
+    landingStory: "우리의 이야기",
+    landingCta: "편지 보내러 가기",
+    menuSendLetter: "편지 보내기",
+    menu: "메뉴",
   },
 };
 
@@ -250,6 +283,31 @@ type LocaleContextValue = {
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
 
+const LOCALE_STORAGE_KEY = "gf-locale";
+
+function isLocale(value: string | null): value is Locale {
+  return value === "en" || value === "ko";
+}
+
+function readStoredLocale(): Locale | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  try {
+    const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    return isLocale(stored) ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function applyDocumentLang(locale: Locale) {
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = locale === "ko" ? "ko" : "en";
+  }
+}
+
 export function LocaleProvider({
   children,
   defaultLocale = "en",
@@ -261,15 +319,18 @@ export function LocaleProvider({
 
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next);
-    if (typeof document !== "undefined") {
-      document.documentElement.lang = next === "ko" ? "ko" : "en";
+    try {
+      window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
+    } catch {
+      // Storage can be blocked; the in-memory choice still applies.
     }
+    applyDocumentLang(next);
   }, []);
 
   useEffect(() => {
-    if (typeof document !== "undefined") {
-      document.documentElement.lang = defaultLocale === "ko" ? "ko" : "en";
-    }
+    const next = readStoredLocale() ?? defaultLocale;
+    setLocaleState(next);
+    applyDocumentLang(next);
   }, [defaultLocale]);
 
   const value = useMemo<LocaleContextValue>(

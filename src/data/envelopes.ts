@@ -453,7 +453,7 @@ const ENVELOPE_DEFINITIONS: readonly Envelope[] = [
         height: 1020,
         anchor: "center",
         zIndex: 5,
-        widthPercent: 74,
+        widthPercent: 82,
         topPercent: 70,
         letterOpenMotion: "fold-open",
         composeLayout: "fold-split",
@@ -623,7 +623,7 @@ const ENVELOPE_DEFINITIONS: readonly Envelope[] = [
         anchor: "center",
         zIndex: 5,
         widthPercent: 80,
-        topPercent: 64,
+        topPercent: 80,
         letterOpenMotion: "lift-rotate-right",
         composeLayout: "single",
         /* Upright write area on landscape letter: inset-[top_right_bottom_left] */

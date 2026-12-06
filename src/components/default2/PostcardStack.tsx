@@ -735,6 +735,7 @@ function LetterFlipLayer({
   onMessageLeftChange,
   onMessageRightChange,
   onWritingBlur,
+  resumeOpen = false,
 }: {
   layer: EnvelopeLayer;
   envelope: Envelope;
@@ -747,6 +748,8 @@ function LetterFlipLayer({
   onMessageLeftChange?: (message: string) => void;
   onMessageRightChange?: (message: string) => void;
   onWritingBlur?: () => void;
+  /** Skip the letter-open animation; show the writing pose immediately */
+  resumeOpen?: boolean;
 }) {
   const { t, locale } = useLocale();
   const leftRef = useRef<HTMLTextAreaElement>(null);
@@ -778,6 +781,11 @@ function LetterFlipLayer({
       return;
     }
 
+    if (resumeOpen) {
+      setFoldComposeReady(true);
+      return;
+    }
+
     const timerId = setTimeout(() => {
       setFoldComposeReady(true);
     }, LETTER_FOLD_COMPOSE_REVEAL_MS);
@@ -785,7 +793,7 @@ function LetterFlipLayer({
     return () => {
       clearTimeout(timerId);
     };
-  }, [usesFoldOpen, composeStage]);
+  }, [usesFoldOpen, composeStage, resumeOpen]);
 
   // Writing uses the open seat; closing/insert uses the in-pocket seat so
   // flat_2 doesn’t sit too high and stick out of the envelope.
@@ -1402,7 +1410,9 @@ function LetterFlipLayer({
           className={`letter-fold-open-scene absolute left-1/2 top-[var(--letter-top)] border-0 bg-transparent p-0${
             isFoldClosing
               ? ` letter-fold-open-scene--closing letter-fold-open-scene--${insertStep}`
-              : ""
+              : resumeOpen
+                ? " letter-fold-open-card--done"
+                : ""
           }`}
           style={
             {
@@ -1625,7 +1635,7 @@ function LetterFlipLayer({
                   opensSideFlaps ? " letter-lift-settle-scene--side-flaps" : ""
                 }`
               : hasBack
-                ? "letter-flip-scene"
+                ? `letter-flip-scene${resumeOpen ? " letter-flip-scene--settled" : ""}`
                 : ""
         }`}
         style={{
@@ -1646,7 +1656,7 @@ function LetterFlipLayer({
               : usesLiftSettle
                 ? "letter-lift-settle-card"
                 : hasBack
-                  ? "letter-flip-card"
+                  ? `letter-flip-card${resumeOpen ? " letter-flip-card--settled" : ""}`
                   : "relative"
           }`}
         >
@@ -1862,6 +1872,8 @@ export function EnvelopeVisual({
   onAddressSubmit,
   onPreviousClick,
   onWritingBlur,
+  returningToWrite = false,
+  turningToFront = false,
 }: {
   envelope: Envelope;
   priority?: boolean;
@@ -1890,6 +1902,10 @@ export function EnvelopeVisual({
   onAddressSubmit?: (event: FormEvent<HTMLFormElement>) => void;
   onPreviousClick?: () => void;
   onWritingBlur?: () => void;
+  /** Address back: envelope is turning to the front, letter stays open */
+  returningToWrite?: boolean;
+  /** Brief flip from the address side back to the front */
+  turningToFront?: boolean;
 }) {
   const { t } = useLocale();
   const load = imageFetchProps(priority, eager);
@@ -2015,8 +2031,9 @@ export function EnvelopeVisual({
       envelope.topFlap.backWidth &&
       envelope.topFlap.backHeight,
   );
-  const backFlipState =
-    composeStage === "flipping-back"
+  const backFlipState = turningToFront
+    ? "opening"
+    : composeStage === "flipping-back"
       ? "flipping"
       : composeStage === "addressing" ||
           composeStage === "sending" ||
@@ -2043,6 +2060,12 @@ export function EnvelopeVisual({
       composeStage === "sending" ||
       composeStage === "success");
   const stampSrc = "/images/new_stamp.svg";
+  const stampIsBlack = envelope.layers?.some(
+    (layer) =>
+      layer.src.includes("/flat_1.webp") ||
+      layer.src.includes("/flat_2.webp") ||
+      layer.src.includes("/flat_5.webp"),
+  );
   const usesTallAddressForm = envelope.layers?.some(
     (layer) =>
       layer.src.includes("/flat_9.webp") || layer.src.includes("/flat_10.webp"),
@@ -2089,19 +2112,20 @@ export function EnvelopeVisual({
           width={373}
           height={225}
           className={`pointer-events-none absolute right-[3%] top-[3%] z-50 h-auto w-[42%] max-w-[11rem] transition-opacity duration-300 ${
-            showStamp ? "opacity-100" : "opacity-0"
-          }`}
+            stampIsBlack ? "brightness-0" : ""
+          } ${showStamp ? "opacity-100" : "opacity-0"}`}
         />
         <div
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white px-[2%] py-[1%]"
           style={{
             width: `${addressFormWidth}%`,
+            fontSize: "calc(0.75rem / var(--address-scale, 1))",
           }}
         >
           <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
             <label
               htmlFor="sender-name"
-              className="shrink-0 text-2xs uppercase text-[#ec0000] [font-family:var(--font-meta)]"
+              className="shrink-0 [font-size:inherit] uppercase text-[#ec0000]"
             >
               {t.sender}
             </label>
@@ -2120,11 +2144,11 @@ export function EnvelopeVisual({
                 }
               }}
               placeholder={t.yourName}
-              className="min-w-0 border-0 bg-transparent text-right text-2xs text-neutral-700 outline-none placeholder:text-neutral-400 disabled:opacity-60 [font-family:var(--font-meta)]"
+              className="min-w-0 border-0 bg-transparent text-right [font-size:inherit] text-neutral-700 outline-none placeholder:text-neutral-400 disabled:opacity-60"
             />
             <label
               htmlFor="recipient-email"
-              className="shrink-0 text-2xs uppercase text-[#ec0000] [font-family:var(--font-meta)]"
+              className="shrink-0 [font-size:inherit] uppercase text-[#ec0000]"
             >
               {t.recipient}
             </label>
@@ -2139,7 +2163,7 @@ export function EnvelopeVisual({
               }
               onBlur={resetMobileViewportZoom}
               placeholder="friend@example.com"
-              className="min-w-0 border-0 bg-transparent text-right text-2xs text-neutral-700 outline-none placeholder:text-neutral-400 disabled:opacity-60 [font-family:var(--font-meta)]"
+              className="min-w-0 border-0 bg-transparent text-right [font-size:inherit] text-neutral-700 outline-none placeholder:text-neutral-400 disabled:opacity-60"
             />
           </div>
         </div>
@@ -2254,6 +2278,7 @@ export function EnvelopeVisual({
                       onMessageLeftChange={onMessageLeftChange}
                       onMessageRightChange={onMessageRightChange}
                       onWritingBlur={onWritingBlur}
+                      resumeOpen={returningToWrite}
                     />
                   );
                 }
@@ -2513,6 +2538,8 @@ export function PostcardStack({
   const [isTopFlapCompositionReady, setIsTopFlapCompositionReady] =
     useState(false);
   const [letterRevealed, setLetterRevealed] = useState(false);
+  const [returningToWrite, setReturningToWrite] = useState(false);
+  const [turningToFront, setTurningToFront] = useState(false);
   const lastWheelAt = useRef(0);
   const swipeStartRef = useRef<{
     x: number;
@@ -2625,9 +2652,29 @@ export function PostcardStack({
     setSuccessPhase(null);
     setIsTopFlapCompositionReady(false);
     setLetterRevealed(false);
+    setReturningToWrite(false);
+    setTurningToFront(false);
     resetMobileViewportZoom();
     onExitCompose?.();
   }, [clearActionTimers, clearZoomTimers, onExitCompose]);
+
+  const returnToWriting = useCallback(() => {
+    if (composeStage !== "addressing") {
+      closeZoom();
+      return;
+    }
+
+    clearActionTimers();
+    setSendError(null);
+    setReturningToWrite(true);
+    setTurningToFront(true);
+    setComposeStage("writing");
+    setLetterRevealed(true);
+    setIsTopFlapCompositionReady(true);
+    scheduleAction(() => {
+      setTurningToFront(false);
+    }, 700);
+  }, [clearActionTimers, closeZoom, composeStage, scheduleAction]);
 
   useEffect(() => {
     if (composeStage !== "writing") {
@@ -2796,6 +2843,8 @@ export function PostcardStack({
       setComposeStage("writing");
       setIsTopFlapCompositionReady(false);
       setLetterRevealed(false);
+      setReturningToWrite(false);
+      setTurningToFront(false);
 
       const letterLayer = envelopeLetterLayer(envelope);
       const revealDelay = letterLayer ? letterOpenRevealMs(letterLayer) : 0;
@@ -2920,6 +2969,8 @@ export function PostcardStack({
       return;
     }
 
+    setReturningToWrite(false);
+    setTurningToFront(false);
     clearActionTimers();
     setSendError(null);
 
@@ -3138,8 +3189,11 @@ export function PostcardStack({
     left: number;
     width: number;
     bottom: number;
-    edge: number;
+    buttonTop: number;
   } | null>(null);
+  const [addressLiftPx, setAddressLiftPx] = useState(0);
+  const addressLiftRef = useRef(0);
+  addressLiftRef.current = addressLiftPx;
   const showWritingActions =
     composeStage === "writing" &&
     zoomPhase === "done" &&
@@ -3224,6 +3278,7 @@ export function PostcardStack({
   useLayoutEffect(() => {
     if (!showAddressFooter) {
       setShippingBar(null);
+      setAddressLiftPx(0);
       return;
     }
 
@@ -3239,26 +3294,59 @@ export function PostcardStack({
 
       const envelopeRect = envelope.getBoundingClientRect();
       const stageRect = stage.getBoundingClientRect();
-      const envLeft = envelopeRect.left - stageRect.left;
-      const envRight = envelopeRect.right - stageRect.left;
-      const envTop = envelopeRect.top - stageRect.top;
-      const envBottom = envelopeRect.bottom - stageRect.top;
-      const visibleLeft = Math.max(envLeft, 0);
-      const visibleRight = Math.min(envRight, stageRect.width);
-      const visibleTop = Math.max(envTop, 0);
+      let visualBottom = envelopeRect.bottom;
+      for (const img of envelope.querySelectorAll("img")) {
+        const style = getComputedStyle(img);
+        if (Number(style.opacity) === 0 || style.visibility === "hidden") {
+          continue;
+        }
+        const rect = img.getBoundingClientRect();
+        if (rect.width < 8 || rect.height < 8) {
+          continue;
+        }
+        visualBottom = Math.max(visualBottom, rect.bottom);
+      }
+      const backPaper = envelope.querySelector(".envelope-back-face img");
+      const paperRect =
+        backPaper instanceof HTMLElement
+          ? backPaper.getBoundingClientRect()
+          : envelopeRect;
+      const paperLeft = paperRect.left - stageRect.left;
+      const paperRight = paperRect.right - stageRect.left;
+      const paperTop = paperRect.top - stageRect.top;
+      const paperBottom = paperRect.bottom - stageRect.top;
+      const envBottom = visualBottom - stageRect.top;
+      const visibleLeft = Math.max(paperLeft, 0);
+      const visibleRight = Math.min(paperRight, stageRect.width);
       const visibleBottom = Math.min(envBottom, stageRect.height);
       const bar = stage.querySelector("[data-shipping-bar]");
-      const barHeight = bar instanceof HTMLElement ? bar.offsetHeight : 0;
-      const inset = envelopeRect.height * 0.05;
-      let stripBottom = envBottom - inset;
+      const barHeight = bar instanceof HTMLElement ? bar.offsetHeight : 40;
+      const paperInset = Math.max(12, paperRect.height * 0.04);
+      const buttonRow = stage.querySelector("[data-address-actions]");
+      const buttonHeight =
+        buttonRow instanceof HTMLElement ? buttonRow.offsetHeight : 40;
+      const buttonGap = 16;
+      const stagePad = 16;
+      const reserve = stagePad + buttonHeight + buttonGap;
+      const liftSettled = !envelope
+        .getAnimations()
+        .some((animation) => animation.playState === "running");
+      if (liftSettled) {
+        const limit = stageRect.bottom - reserve;
+        setAddressLiftPx((current) => {
+          const next = Math.max(0, visualBottom + current - limit);
+          return Math.abs(next - current) < 0.5 ? current : next;
+        });
+      }
+      let stripBottom = paperBottom - paperInset;
+      stripBottom = Math.min(stripBottom, paperBottom - 8);
+      stripBottom = Math.max(stripBottom, paperTop + barHeight);
       stripBottom = Math.min(stripBottom, visibleBottom);
-      stripBottom = Math.max(stripBottom, Math.min(visibleBottom, visibleTop + barHeight));
-      const edge = Math.max(0, stageRect.height - envBottom);
       const next = {
         left: visibleLeft,
         width: Math.max(0, visibleRight - visibleLeft),
-        edge,
         bottom: Math.max(0, stageRect.height - stripBottom),
+        buttonTop: envBottom + buttonGap,
       };
 
       setShippingBar((current) => {
@@ -3267,7 +3355,7 @@ export function PostcardStack({
           Math.abs(current.left - next.left) < 0.5 &&
           Math.abs(current.width - next.width) < 0.5 &&
           Math.abs(current.bottom - next.bottom) < 0.5 &&
-          Math.abs(current.edge - next.edge) < 0.5
+          Math.abs(current.buttonTop - next.buttonTop) < 0.5
         ) {
           return current;
         }
@@ -3293,7 +3381,7 @@ export function PostcardStack({
       window.removeEventListener("resize", update);
       observer?.disconnect();
     };
-  }, [showAddressFooter, mobileZoomFactor]);
+  }, [showAddressFooter, mobileZoomFactor, addressLiftPx]);
 
   const stepCarousel = useCallback(
     (direction: 1 | -1) => {
@@ -3540,7 +3628,7 @@ export function PostcardStack({
               ? undefined
               : isZoomTarget
                 ? shouldAddressingZoom
-                  ? `translateY(${ADDRESSING_TRANSLATE_Y}) scale(${addressingScale})`
+                  ? `translateY(calc(${ADDRESSING_TRANSLATE_Y} - ${addressLiftPx}px)) scale(${addressingScale})`
                   : composeStage === "closing-flap"
                     ? `translateY(${CLOSING_FLAP_TRANSLATE_Y}) scale(${zoomScale})`
                     : isZoomGrown
@@ -3554,7 +3642,9 @@ export function PostcardStack({
             const zoomTransition = isZoomTarget
               ? isSuccessTarget
                 ? `transform ${successMotionMs}ms ${ZOOM_EASE}, opacity ${successMotionMs}ms ${ZOOM_EASE}`
-                : `transform ${ZOOM_GROW_MS}ms ${ZOOM_EASE}, opacity ${NEIGHBOR_HIDE_MS}ms ${ZOOM_EASE}`
+                : shouldAddressingZoom && addressLiftPx > 0
+                  ? "none"
+                  : `transform ${ZOOM_GROW_MS}ms ${ZOOM_EASE}, opacity ${NEIGHBOR_HIDE_MS}ms ${ZOOM_EASE}`
               : `opacity ${NEIGHBOR_HIDE_MS}ms ${ZOOM_EASE}`;
             const successFadingOut =
               successPhase === "posting" || successPhase === "done";
@@ -3585,7 +3675,11 @@ export function PostcardStack({
                       ? {
                           "--send-success-scale": String(addressingScale),
                         }
-                      : {}),
+                      : shouldAddressingZoom
+                        ? {
+                            "--address-scale": String(addressingScale),
+                          }
+                        : {}),
                   } as CSSProperties
                 }
               >
@@ -3644,6 +3738,12 @@ export function PostcardStack({
                   onWritingBlur={
                     isSendableZoomTarget ? handleWritingBlur : undefined
                   }
+                  returningToWrite={
+                    isSendableZoomTarget ? returningToWrite : false
+                  }
+                  turningToFront={
+                    isSendableZoomTarget ? turningToFront : false
+                  }
                 />
               </div>
             );
@@ -3694,53 +3794,54 @@ export function PostcardStack({
               bottom: shippingBar.bottom,
             }}
           >
-            <fieldset className="mx-auto w-[90%] max-w-full min-w-0 border-0 bg-white p-0 [min-inline-size:0]">
+            <fieldset className="mx-auto flex w-max max-w-full items-center justify-center gap-x-6 border-0 bg-white px-4 py-2">
               <legend className="sr-only">{t.serviceType}</legend>
-              <div className="grid min-h-12 min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,max-content)_minmax(0,1fr)] items-center px-3 py-2 sm:px-6 sm:py-3">
-                <span className="text-eyebrow shrink-0 justify-self-start">{t.serviceType}</span>
-                <div className="flex min-w-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 sm:gap-x-12">
-                  {SERVICE_CLASS_OPTIONS.map((option) => {
-                    const selected = serviceClass === option;
-                    const label =
-                      option === "first" ? t.serviceFirst : t.serviceSecond;
+              <span className="text-eyebrow shrink-0 whitespace-nowrap">{t.serviceType}</span>
+              <div className="flex items-center gap-x-6">
+                {SERVICE_CLASS_OPTIONS.map((option) => {
+                  const selected = serviceClass === option;
+                  const label =
+                    option === "first" ? t.serviceFirst : t.serviceSecond;
 
-                    return (
-                      <label
-                        key={option}
-                        className="flex max-w-full cursor-pointer items-center gap-2.5 text-left text-sm text-neutral-900"
-                        onClick={() => setServiceClass(option)}
-                      >
-                        <input
-                          type="radio"
-                          name="service-class"
-                          value={option}
-                          checked={selected}
-                          onChange={() => setServiceClass(option)}
-                          className="sr-only"
-                        />
-                        <span
-                          aria-hidden
-                          className={`flex h-4 w-4 shrink-0 border border-neutral-900 ${
-                            selected ? "bg-neutral-900" : "bg-white"
-                          }`}
-                        />
-                        {label}
-                      </label>
-                    );
-                  })}
-                </div>
+                  return (
+                    <label
+                      key={option}
+                      className="flex cursor-pointer items-center gap-2.5 whitespace-nowrap text-left text-xs text-neutral-900"
+                      onClick={() => setServiceClass(option)}
+                    >
+                      <input
+                        type="radio"
+                        name="service-class"
+                        value={option}
+                        checked={selected}
+                        onChange={() => setServiceClass(option)}
+                        className="sr-only"
+                      />
+                      <span
+                        aria-hidden
+                        className={`h-4 w-4 shrink-0 border border-neutral-900 ${
+                          selected
+                            ? "bg-neutral-900 shadow-[inset_0_0_0_2px_white]"
+                            : "bg-white"
+                        }`}
+                      />
+                      {label}
+                    </label>
+                  );
+                })}
               </div>
             </fieldset>
           </div>
           <div
+            data-address-actions=""
             className="pointer-events-none absolute inset-x-0 z-40 flex items-center justify-center gap-3"
-            style={{ bottom: Math.max(20, shippingBar.edge - 52) }}
+            style={{ top: shippingBar.buttonTop }}
           >
             {composeStage !== "sending" ? (
               <Button
                 variant="outline"
                 className="pointer-events-auto"
-                onClick={closeZoom}
+                onClick={returnToWriting}
               >
                 {t.back}
               </Button>
@@ -3880,7 +3981,7 @@ export function PostcardStack({
       >
         {zoomedEnvelope && composeStage === "success" ? (
           <>
-            <p className="min-w-0 flex-1 text-center text-sm text-neutral-900 md:text-left [font-family:var(--font-meta)]">
+            <p className="min-w-0 flex-1 text-center text-sm text-neutral-900 md:text-left">
               {t.cardOnItsWay.replace(
                 "{days}",
                 deliveryDaysLabel ||
