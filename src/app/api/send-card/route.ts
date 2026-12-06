@@ -1,5 +1,10 @@
 import { Resend } from "resend";
 import { cardEmailImage, closedEnvelopeImage } from "@/lib/card-images";
+import {
+  countCardsSentToday,
+  DAILY_CARD_LIMIT,
+  DAILY_LIMIT_REACHED_MESSAGE,
+} from "@/lib/daily-limit";
 import { createSupabaseAdmin } from "@/lib/supabase-admin";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -352,6 +357,24 @@ export async function POST(request: Request) {
   const linkDelay = getLinkDelay(selectedServiceClass);
   const cardUrl = `${siteOrigin}/card/${token}`;
   const supabase = createSupabaseAdmin();
+
+  let sentToday: number;
+
+  try {
+    sentToday = await countCardsSentToday(supabase);
+  } catch {
+    return Response.json(
+      { error: "Unable to check today's letter limit." },
+      { status: 502 },
+    );
+  }
+
+  if (sentToday >= DAILY_CARD_LIMIT) {
+    return Response.json(
+      { error: DAILY_LIMIT_REACHED_MESSAGE },
+      { status: 429 },
+    );
+  }
 
   const { error: insertError } = await supabase.from("sent_cards").insert({
     token,

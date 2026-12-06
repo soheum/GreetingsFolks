@@ -1957,6 +1957,12 @@ function EnvelopeVisual({
       composeStage === "sending" ||
       composeStage === "success");
   const stampSrc = "/images/new_stamp.svg";
+  const stampIsBlack = envelope.layers?.some(
+    (layer) =>
+      layer.src.includes("/flat_1.webp") ||
+      layer.src.includes("/flat_2.webp") ||
+      layer.src.includes("/flat_5.webp"),
+  );
   const usesTallAddressForm = envelope.layers?.some(
     (layer) =>
       layer.src.includes("/flat_9.webp") || layer.src.includes("/flat_10.webp"),
@@ -2003,8 +2009,8 @@ function EnvelopeVisual({
           width={373}
           height={225}
           className={`pointer-events-none absolute right-[3%] top-[3%] z-50 h-auto w-[42%] max-w-[11rem] transition-opacity duration-300 ${
-            showStamp ? "opacity-100" : "opacity-0"
-          }`}
+            stampIsBlack ? "brightness-0" : ""
+          } ${showStamp ? "opacity-100" : "opacity-0"}`}
         />
         <div
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white px-[2%] py-[1%]"

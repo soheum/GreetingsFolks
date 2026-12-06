@@ -109,6 +109,7 @@
   --font-letter: var(--font-handlee), "Handlee", cursive;
   --font-meta: "IBM Plex Sans", ui-sans-serif, sans-serif;
   --font-alike: "Alike Angular", ui-serif, Georgia, serif;
+  --font-orbit: "Orbit", sans-serif;
   --font-typewriter: "Traveling Typewriter", "Alike Angular", ui-monospace, monospace;
   --font-gowun: "Gowun Batang", Batang, serif;
 
@@ -225,7 +226,7 @@
 }
 
 @utility text-status {
-  font-family: var(--font-meta);
+  font-family: var(--font-sans);
   font-size: var(--text-base);
   line-height: 1.4;
   letter-spacing: 0.04em;
@@ -247,6 +248,10 @@
   line-height: var(--text-letter-lg--line-height);
   font-weight: var(--text-letter-lg--font-weight);
   color: var(--color-text-heading);
+}
+
+@utility font-orbit {
+  font-family: "Orbit", sans-serif;
 }
 
 @utility font-gowun {
@@ -441,13 +446,10 @@ body.envelope-zoom-active footer {
   }
 }
 
-/* Card gallery: directional cursors for the previous and next halves. */
-.gallery-cursor-prev {
-  cursor: url("/cursors/arrow-left.svg") 5 16, w-resize;
-}
-
+/* Card gallery: the bird cursor is drawn over the pointer and flipped on the left. */
+.gallery-cursor-prev,
 .gallery-cursor-next {
-  cursor: url("/cursors/arrow-right.svg") 27 16, e-resize;
+  cursor: none;
 }
 
 /* Korean landing: slow envelope strip under the 서비스 소개 image.
@@ -706,6 +708,16 @@ body.envelope-zoom-active footer {
   transform-style: preserve-3d;
   animation: letter-lift-then-flip var(--letter-flip-duration) var(--letter-flip-easing)
     forwards;
+}
+
+.letter-flip-scene--settled {
+  animation: none;
+  z-index: var(--letter-z-top, 50);
+}
+
+.letter-flip-card--settled {
+  animation: none;
+  transform: translateY(-55%) rotateY(180deg) scale(var(--letter-open-scale, 1));
 }
 
 /* Closed letter stack: all layers share one box; only z-index differs */
@@ -1610,21 +1622,24 @@ body.envelope-zoom-active footer {
 }
 
 /* Lantern-shaped letter backs (e.g. flat_6): write area follows the lantern.
-   Clip tapers at the bottom; side padding keeps glyphs from being sliced. */
+   Bottom inset is 3 text lines lower than the original 26% (line ≈ 5.25%
+   of the letter). Clip stays wide through that extra space, then tapers.
+   Side padding keeps glyphs from being sliced. */
 .letter-compose--oval-bottom {
-  inset: 10% 10% 26% 10%;
+  /* 10% bottom = three lines below the old 26% inset */
+  inset: 10% 10% 10% 10%;
   clip-path: polygon(
     4% 0%,
     96% 0%,
-    100% 16%,
-    100% 48%,
-    90% 72%,
-    72% 90%,
+    100% 12%,
+    100% 78%,
+    92% 90%,
+    74% 97%,
     50% 100%,
-    28% 90%,
-    10% 72%,
-    0% 48%,
-    0% 16%
+    26% 97%,
+    8% 90%,
+    0% 78%,
+    0% 12%
   );
   overflow: hidden;
   padding: 3% 8% 10% 8%;
@@ -1641,6 +1656,13 @@ body.envelope-zoom-active footer {
   padding-left: 0.25rem;
   padding-right: 0.25rem;
   padding-bottom: 0.5rem;
+}
+
+.letter-compose--oval-bottom .letter-word-count {
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
 }
 
 /* flat_5 open inside: floral oval write area (full ellipse — not flat_6 lantern).
@@ -1670,12 +1692,13 @@ body.envelope-zoom-active footer {
   padding-bottom: 0.15rem;
 }
 
-/* flat_4 (Heave-ho!) fold write area — tune independently from flat_5 */
+/* flat_4 (Heave-ho!) fold write area — tune independently from flat_5.
+   Lines begin below the cloud header, matching the clear writing block. */
 .letter-compose--taper-heave {
-  inset: 5% 8% 6% 8%;
+  inset: 22% 8% 12% 10%;
   border-radius: 3% / 2%;
   overflow: hidden;
-  padding: 4% 6% 5% 6%;
+  padding: 0 2% 0 2%;
   box-sizing: border-box;
   z-index: 3;
   container-type: normal;
@@ -1698,6 +1721,10 @@ body.envelope-zoom-active footer {
 
 .letter-compose--taper-heave .letter-compose-columns--fold-split > .card-message-input {
   padding-bottom: 0.15rem;
+}
+
+.letter-compose--taper-heave .letter-word-count {
+  bottom: 4%;
 }
 
 .letter-tri-fold-compose {
@@ -1772,8 +1799,8 @@ body.envelope-zoom-active footer {
   bottom: 7%;
   z-index: 2;
   margin: 0;
-  font-family: var(--font-meta), sans-serif;
-  font-size: calc(var(--text-letter) * 1.05);
+  font-family: var(--font-handlee), "Handlee", cursive;
+  font-size: var(--text-letter);
   line-height: 1;
   color: #8a8a8a;
   pointer-events: none;
