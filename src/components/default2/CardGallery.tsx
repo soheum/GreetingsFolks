@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { ENVELOPES, type Envelope } from "@/data/envelopes";
@@ -51,6 +51,8 @@ const OPEN_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 const ROW_GAP = "1.5rem";
 /** One of the three columns, matching the gap on either side of the row. */
 const SLOT = "((100cqi - 6rem) / 3)";
+/** Flat 9 and 10 are tall, so the shared height makes them look small. */
+const TALL_FLAT_SCALE = 1.12;
 
 function flatNumber(envelope: Envelope) {
   const src =
@@ -368,41 +370,36 @@ function LetterWithEnvelope({ envelope }: { envelope: Envelope }) {
 }
 
 export function CardGallery() {
-  const { t, locale, envelopeCopy } = useLocale();
+  const { t, locale, setLocale, envelopeCopy } = useLocale();
   const [stepIndex, setStepIndex] = useState(0);
   const searchParams = useSearchParams();
   const [showAll, setShowAll] = useState(searchParams.get("view") === "all");
   const navCursorRef = useRef<HTMLImageElement>(null);
   const [detailsTitle, setDetailsTitle] = useState<string | null>(null);
   const [composeIndex, setComposeIndex] = useState<number | null>(null);
-  const [symbolMenuOpen, setSymbolMenuOpen] = useState(false);
-  const symbolMenuRef = useRef<HTMLDivElement>(null);
-  const symbolMenuId = useId();
   const exitCompose = useCallback(() => setComposeIndex(null), []);
+  const [landing, setLanding] = useState(true);
+  const galleryRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!symbolMenuOpen) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setLanding(false);
       return;
     }
 
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setSymbolMenuOpen(false);
+    const root = galleryRef.current;
+    const finish = (event: AnimationEvent) => {
+      if (event.animationName === "gallery-letters-land") {
+        setLanding(false);
       }
     };
-    const onPointerDown = (event: globalThis.PointerEvent) => {
-      if (!symbolMenuRef.current?.contains(event.target as Node)) {
-        setSymbolMenuOpen(false);
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("pointerdown", onPointerDown);
+    root?.addEventListener("animationend", finish);
+    const fallback = window.setTimeout(() => setLanding(false), 1800);
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("pointerdown", onPointerDown);
+      root?.removeEventListener("animationend", finish);
+      window.clearTimeout(fallback);
     };
-  }, [symbolMenuOpen]);
+  }, []);
 
   const activeIndex = Math.min(stepIndex, CAROUSEL.length - 1);
   const category =
@@ -450,84 +447,63 @@ export function CardGallery() {
   return (
     <>
     <div
+      ref={galleryRef}
       className="card-gallery artwork-protected flex h-dvh flex-col bg-white"
       onContextMenu={preventArtworkContextMenu}
     >
-      <header className="relative z-40 flex shrink-0 items-center gap-4 px-5 py-4 sm:px-8">
-        <div ref={symbolMenuRef} className="relative shrink-0">
-          <button
-            type="button"
-            className="cursor-pointer"
-            aria-label={t.menu}
-            aria-expanded={symbolMenuOpen}
-            aria-controls={symbolMenuId}
-            onClick={() => setSymbolMenuOpen((open) => !open)}
-          >
+      <header
+        className={`relative z-40 flex shrink-0 items-start justify-between px-5 pt-8 pb-0 sm:px-8 ${
+          landing ? "gallery-nav-land" : ""
+        }`}
+      >
+        <div className="shrink-0">
+          <Link href="/" className="inline-block">
             <Image
-              src="/images/GF_SYMBOL.png"
-              alt=""
-              width={600}
-              height={600}
+              src="/images/GF_Logotype_Stamp.png"
+              alt="GREETINGS FOLKs"
+              width={2157}
+              height={185}
               priority
-              className="h-12 w-auto"
+              className="h-6 w-auto"
             />
-          </button>
-          {symbolMenuOpen ? (
-            <div
-              id={symbolMenuId}
-              role="menu"
-              className="absolute top-full left-0 z-50 mt-2 w-56 border-2 border-[#fe0000] bg-[#f7f4f0] bg-[length:1600px_auto] bg-[position:center_18%] bg-no-repeat"
-              style={{ backgroundImage: "url('/images/paper_texture_1.jpg')" }}
+          </Link>
+          <nav aria-label={t.menu} className="mt-8 flex flex-col items-start gap-2.5">
+            <Link
+              href="/"
+              className="font-display text-left text-sm leading-6 tracking-[0.02em] text-black hover:text-[#fe0000]"
             >
-              <button
-                type="button"
-                role="menuitem"
-                aria-current={!showAll ? "page" : undefined}
-                className={`font-display block w-full cursor-pointer border-b-2 border-[#fe0000] px-6 py-2.5 text-center text-sm tracking-[0.04em] hover:bg-black/5 ${
-                  showAll ? "text-black" : "text-[#fe0000]"
-                }`}
-                onClick={() => {
-                  setShowAll(false);
-                  setSymbolMenuOpen(false);
-                }}
-              >
-                {t.menuSendLetter}
-              </button>
-              <Link
-                role="menuitem"
-                href="/"
-                className="font-display block border-b-2 border-[#fe0000] px-6 py-2.5 text-center text-sm tracking-[0.04em] text-black hover:bg-black/5"
-                onClick={() => setSymbolMenuOpen(false)}
-              >
-                {t.landingService}
-              </Link>
-              <Link
-                role="menuitem"
-                href="/?view=story"
-                className="font-display block border-b-2 border-[#fe0000] px-6 py-2.5 text-center text-sm tracking-[0.04em] text-black hover:bg-black/5"
-                onClick={() => setSymbolMenuOpen(false)}
-              >
-                {t.landingStory}
-              </Link>
-              <button
-                type="button"
-                role="menuitem"
-                aria-current={showAll ? "page" : undefined}
-                className={`font-display block w-full cursor-pointer px-6 py-2.5 text-center text-sm tracking-[0.04em] hover:bg-black/5 ${
-                  showAll ? "text-[#fe0000]" : "text-black"
-                }`}
-                onClick={() => {
-                  setShowAll(true);
-                  setSymbolMenuOpen(false);
-                }}
-              >
-                {t.viewAll}
-              </button>
-            </div>
-          ) : null}
+              {t.landingService}
+            </Link>
+            <button
+              type="button"
+              aria-current={!showAll ? "page" : undefined}
+              className={`font-display cursor-pointer text-left text-sm leading-6 tracking-[0.02em] ${
+                showAll ? "text-black hover:text-[#fe0000]" : "text-[#fe0000]"
+              }`}
+              onClick={() => setShowAll(false)}
+            >
+              {t.menuSendLetter}
+            </button>
+            <Link
+              href="/?view=story"
+              className="font-display text-left text-sm leading-6 tracking-[0.02em] text-black hover:text-[#fe0000]"
+            >
+              {t.landingStory}
+            </Link>
+            <button
+              type="button"
+              aria-current={showAll ? "page" : undefined}
+              className={`font-display cursor-pointer text-left text-sm leading-6 tracking-[0.02em] ${
+                showAll ? "text-[#fe0000]" : "text-black hover:text-[#fe0000]"
+              }`}
+              onClick={() => setShowAll(true)}
+            >
+              {t.viewAll}
+            </button>
+          </nav>
         </div>
         <nav
-          className="flex min-w-0 flex-1 items-center justify-center gap-x-5 gap-y-2 overflow-x-auto"
+          className="absolute top-[2.75rem] left-1/2 z-10 flex max-w-[calc(100%-42rem)] -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-x-5 gap-y-2 overflow-x-auto"
           aria-label="Card categories"
         >
           {CATEGORIES.map((item) => {
@@ -567,10 +543,42 @@ export function CardGallery() {
             {t.viewAll}
           </button>
         </nav>
+        <div className="relative z-30 flex shrink-0 items-center gap-2" role="group" aria-label="Language">
+          <button
+            type="button"
+            className={`font-display cursor-pointer text-sm tracking-[0.05em] uppercase transition-colors ${
+              locale === "ko"
+                ? "font-normal text-[#ec0000]"
+                : "font-normal text-neutral-900 hover:text-red-600"
+            }`}
+            aria-pressed={locale === "ko"}
+            onClick={() => setLocale("ko")}
+          >
+            한국어
+          </button>
+          <span aria-hidden className="text-sm text-neutral-400">
+            /
+          </span>
+          <button
+            type="button"
+            className={`font-display cursor-pointer text-sm tracking-[0.05em] uppercase transition-colors ${
+              locale === "en"
+                ? "font-normal text-[#ec0000]"
+                : "font-normal text-neutral-900 hover:text-red-600"
+            }`}
+            aria-pressed={locale === "en"}
+            onClick={() => setLocale("en")}
+          >
+            EN
+          </button>
+        </div>
       </header>
 
       {showAll ? (
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div
+          className={`min-h-0 flex-1 overflow-y-auto ${landing ? "pointer-events-none" : ""}`}
+        >
+          <div className={landing ? "gallery-letters-land" : undefined}>
           <ul className="mx-auto grid max-w-6xl grid-cols-1 gap-x-12 gap-y-14 px-8 pt-10 pb-20 sm:grid-cols-2 md:grid-cols-3 md:px-12">
             {envelopesFor(ALL_GRID_ORDER).map((envelope) => {
               const copy = envelopeCopy(envelope);
@@ -600,9 +608,14 @@ export function CardGallery() {
             })}
           </ul>
           <Footer />
+          </div>
         </div>
       ) : (
-      <div className="relative min-h-0 flex-1 [container-type:inline-size]">
+      <div
+        className={`relative min-h-0 flex-1 overflow-x-clip overflow-y-visible [container-type:inline-size] ${
+          landing ? "pointer-events-none" : ""
+        }`}
+      >
         <button
           type="button"
           className="gallery-cursor-prev absolute inset-y-0 left-0 z-0 w-1/2"
@@ -629,7 +642,11 @@ export function CardGallery() {
           hidden
           className="pointer-events-none fixed z-[70] [transform-origin:71px_23px]"
         />
-        <div className="pointer-events-none relative z-10 flex h-full items-end overflow-hidden pb-10">
+        <div
+          className={`pointer-events-none relative z-10 flex h-full items-end pb-10 ${
+            landing ? "gallery-letters-land" : ""
+          }`}
+        >
           <div
             className="flex items-end"
             style={{
@@ -658,9 +675,16 @@ export function CardGallery() {
                   <div
                     className="relative"
                     style={{
-                      height: isActive
-                        ? "var(--envelope-center-height)"
-                        : "var(--envelope-side-height)",
+                      height:
+                        flatNumber(envelope) === 9 || flatNumber(envelope) === 10
+                          ? `calc(${
+                              isActive
+                                ? "var(--envelope-center-height)"
+                                : "var(--envelope-side-height)"
+                            } * ${TALL_FLAT_SCALE})`
+                          : isActive
+                            ? "var(--envelope-center-height)"
+                            : "var(--envelope-side-height)",
                       transition: `height 700ms ${OPEN_EASE}`,
                     }}
                   >
@@ -678,16 +702,56 @@ export function CardGallery() {
                       />
                     </div>
                     {isActive ? (
-                      <div className="pointer-events-none absolute bottom-[4%] left-1/2 z-30 w-[78%] -translate-x-1/2">
-                        <div className="relative aspect-[845/385] bg-white bg-[url('/images/paper_texture_1.jpg')] bg-[length:100%_100%] bg-center bg-no-repeat text-center drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">
+                      <div
+                        className={`pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 ${
+                          flatNumber(envelope) === 9 || flatNumber(envelope) === 10
+                            ? "bottom-[2%] w-[96%]"
+                            : "bottom-[4%] w-[78%]"
+                        }`}
+                      >
+                        <div
+                          className={`relative bg-white bg-[url('/images/paper_texture_1.jpg')] bg-[length:100%_100%] bg-center bg-no-repeat text-center drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)] ${
+                            flatNumber(envelope) === 9 || flatNumber(envelope) === 10
+                              ? "aspect-[845/450]"
+                              : "aspect-[845/385]"
+                          }`}
+                        >
                           <div className="absolute inset-x-[10%] top-[18%] flex flex-col items-center">
                             <div className="-translate-y-3">
                               <MeaningArc text={arcText} />
                             </div>
-                            <p className="text-lg tracking-[0.04em] text-[#ec0000] uppercase">
+                            <p
+                              className={`text-lg tracking-[0.04em] text-[#ec0000] uppercase ${
+                                flatNumber(envelope) === 9 || flatNumber(envelope) === 10
+                                  ? "-mt-3"
+                                  : ""
+                              }`}
+                            >
                               {copy.title}
                             </p>
-                            <p className="mt-1 text-sm text-neutral-500">{copy.subtitle}</p>
+                            <p
+                              className={`mt-1 text-neutral-500 ${
+                                flatNumber(envelope) === 10 ? "text-xs" : "text-sm"
+                              }`}
+                            >
+                              {flatNumber(envelope) === 10 &&
+                              copy.subtitle.includes("겨울에도") ? (
+                                <>
+                                  {copy.subtitle.slice(
+                                    0,
+                                    copy.subtitle.indexOf("겨울에도") + "겨울에도".length,
+                                  )}
+                                  <br />
+                                  {copy.subtitle
+                                    .slice(
+                                      copy.subtitle.indexOf("겨울에도") + "겨울에도".length,
+                                    )
+                                    .trim()}
+                                </>
+                              ) : (
+                                copy.subtitle
+                              )}
+                            </p>
                           </div>
                           <div className="absolute inset-x-[4%] top-[76%] flex h-[17%] items-center text-sm text-neutral-900">
                             <button
