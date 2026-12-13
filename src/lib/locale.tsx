@@ -183,7 +183,7 @@ const UI: Record<Locale, UiMessages> = {
     viewAll: "모두 보기",
     landingService: "서비스 소개",
     landingStory: "우리의 이야기",
-    landingCta: "편지 보내러 가기",
+    landingCta: "편지 보내기",
     menuSendLetter: "편지 보내기",
     menu: "메뉴",
   },

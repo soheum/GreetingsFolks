@@ -13,7 +13,7 @@ import {
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Button } from "../Button";
-import { PaperRoll, type PaperRollHandle } from "./PaperRoll";
+import { TriFold, type TriFoldHandle } from "./TriFold";
 import { EnvelopeVisual } from "./PostcardStack";
 import { ENVELOPES, type Envelope } from "@/data/envelopes";
 import { useLocale } from "@/lib/locale";
@@ -130,73 +130,82 @@ function LanguageSwitcher({
 
 type LandingView = "service" | "story";
 
-const UNROLL_MS = 1600;
-const ROLL_UP_MS = 1100;
+/** Wait until the sheet is flat before the send button fades in. */
+const CTA_REVEAL_DELAY_MS = 500;
 
 function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function easeInOut(amount: number) {
-  return amount < 0.5
-    ? 2 * amount * amount
-    : 1 - ((-2 * amount + 2) ** 2) / 2;
+type NavMotion = "rest" | "up" | "tucked" | "down";
+
+function afterPaint() {
+  return new Promise<void>((resolve) => {
+    window.setTimeout(resolve, 40);
+  });
+}
+
+function navItemStyle(motion: NavMotion, index: number): CSSProperties {
+  const origin = "top center";
+  if (motion === "tucked") {
+    return {
+      transform: "translateY(-1.4rem) rotateX(-80deg)",
+      opacity: 0,
+      transformOrigin: origin,
+      pointerEvents: "none",
+      transition: "none",
+    };
+  }
+  if (motion === "down") {
+    return {
+      transform: "translateY(0) rotateX(0deg)",
+      opacity: 1,
+      transformOrigin: origin,
+      transition: `transform 620ms cubic-bezier(0.22, 1, 0.36, 1) ${index * 190}ms, opacity 460ms ease-out ${index * 190}ms`,
+    };
+  }
+  return { transformOrigin: origin };
 }
 
 export function LandingPage() {
   const { locale, t } = useLocale();
   const searchParams = useSearchParams();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [symbolMenuOpen, setSymbolMenuOpen] = useState(false);
-  const symbolMenuRef = useRef<HTMLDivElement>(null);
-  const symbolMenuId = useId();
   const [landingView, setLandingView] = useState<LandingView>(
     searchParams.get("view") === "story" ? "story" : "service",
   );
   const [shownView, setShownView] = useState(landingView);
   const [rollProgress, setRollProgress] = useState(1);
+  const [ctaHidden, setCtaHidden] = useState(true);
+  const [navMotion, setNavMotion] = useState<NavMotion>("rest");
   const shownViewRef = useRef(landingView);
-  const progressRef = useRef(rollProgress);
-  const paperRef = useRef<PaperRollHandle>(null);
-  const animRef = useRef(0);
+  const foldRef = useRef<TriFoldHandle>(null);
+  const ctaTimerRef = useRef(0);
   const queueRef = useRef<LandingView | null>(null);
   const rollingRef = useRef(false);
   const menuId = useId();
 
-  const paintProgress = useCallback((value: number) => {
-    progressRef.current = value;
-    paperRef.current?.setProgress(value);
+  const openSheet = useCallback(async () => {
+    await foldRef.current?.open();
+    setRollProgress(0);
   }, []);
 
-  const commitProgress = useCallback((value: number) => {
-    progressRef.current = value;
-    paperRef.current?.setProgress(value);
-    setRollProgress(value);
+  const closeSheet = useCallback(async () => {
+    setRollProgress(1);
+    await foldRef.current?.close();
   }, []);
 
-  const animateRoll = useCallback(
-    (to: number, durationMs: number) => {
-      cancelAnimationFrame(animRef.current);
-      const from = progressRef.current;
-      const start = performance.now();
+  const hideCta = useCallback(() => {
+    window.clearTimeout(ctaTimerRef.current);
+    setCtaHidden(true);
+  }, []);
 
-      return new Promise<void>((resolve) => {
-        const tick = (now: number) => {
-          const amount = Math.min(1, (now - start) / durationMs);
-          const value = from + (to - from) * easeInOut(amount);
-          if (amount < 1) {
-            paintProgress(value);
-            animRef.current = requestAnimationFrame(tick);
-          } else {
-            commitProgress(to);
-            resolve();
-          }
-        };
-        animRef.current = requestAnimationFrame(tick);
-      });
-    },
-    [commitProgress, paintProgress],
-  );
+  const revealCta = useCallback(() => {
+    window.clearTimeout(ctaTimerRef.current);
+    ctaTimerRef.current = window.setTimeout(() => {
+      setCtaHidden(false);
+    }, CTA_REVEAL_DELAY_MS);
+  }, []);
 
   useLayoutEffect(() => {
     if (locale !== "ko") {
@@ -204,15 +213,19 @@ export function LandingPage() {
     }
 
     if (prefersReducedMotion()) {
-      commitProgress(0);
+      foldRef.current?.showFlat();
+      setRollProgress(0);
+      setCtaHidden(false);
       return;
     }
 
-    paintProgress(1);
-    void animateRoll(0, UNROLL_MS);
+    hideCta();
+    void openSheet().then(revealCta);
 
-    return () => cancelAnimationFrame(animRef.current);
-  }, [animateRoll, commitProgress, locale, paintProgress]);
+    return () => {
+      window.clearTimeout(ctaTimerRef.current);
+    };
+  }, [hideCta, locale, openSheet, revealCta]);
 
   const runViewQueue = useCallback(async () => {
     if (rollingRef.current) {
@@ -220,16 +233,36 @@ export function LandingPage() {
     }
 
     rollingRef.current = true;
+    hideCta();
     try {
       while (queueRef.current && queueRef.current !== shownViewRef.current) {
         const target = queueRef.current;
+        const from = shownViewRef.current;
+        const switchingView = from !== target;
         queueRef.current = null;
-        await animateRoll(1, ROLL_UP_MS);
+        if (switchingView) {
+          setNavMotion("up");
+        }
+        await closeSheet();
         const next = queueRef.current ?? target;
         queueRef.current = null;
+        const dropNav = switchingView && next !== from;
         shownViewRef.current = next;
         setShownView(next);
-        await animateRoll(0, UNROLL_MS);
+        if (dropNav) {
+          setNavMotion("tucked");
+          await afterPaint();
+          setNavMotion("down");
+        } else if (switchingView) {
+          setNavMotion("rest");
+        }
+        await openSheet();
+        if (dropNav) {
+          setNavMotion("rest");
+        }
+        if (!queueRef.current || queueRef.current === shownViewRef.current) {
+          revealCta();
+        }
       }
     } finally {
       rollingRef.current = false;
@@ -237,7 +270,7 @@ export function LandingPage() {
         void runViewQueue();
       }
     }
-  }, [animateRoll]);
+  }, [closeSheet, hideCta, openSheet, revealCta]);
 
   const selectLandingView = useCallback(
     (next: LandingView) => {
@@ -246,7 +279,9 @@ export function LandingPage() {
       if (locale !== "ko" || prefersReducedMotion()) {
         shownViewRef.current = next;
         setShownView(next);
-        commitProgress(0);
+        foldRef.current?.showFlat();
+        setRollProgress(0);
+        setCtaHidden(false);
         return;
       }
 
@@ -257,32 +292,8 @@ export function LandingPage() {
       queueRef.current = next;
       void runViewQueue();
     },
-    [commitProgress, locale, runViewQueue],
+    [locale, runViewQueue],
   );
-
-  useEffect(() => {
-    if (!symbolMenuOpen) {
-      return;
-    }
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setSymbolMenuOpen(false);
-      }
-    };
-    const onPointerDown = (event: PointerEvent) => {
-      if (!symbolMenuRef.current?.contains(event.target as Node)) {
-        setSymbolMenuOpen(false);
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("pointerdown", onPointerDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("pointerdown", onPointerDown);
-    };
-  }, [symbolMenuOpen]);
 
   useEffect(() => {
     if (!menuOpen) {
@@ -338,7 +349,7 @@ export function LandingPage() {
 
   return (
     <div
-      className="default2-landing relative min-h-dvh bg-white overscroll-x-none"
+      className="default2-landing relative min-h-dvh bg-white bg-[url('/images/paper_bck.webp')] bg-cover bg-center bg-no-repeat overscroll-x-none"
       onContextMenu={preventArtworkContextMenu}
     >
       <div
@@ -346,78 +357,78 @@ export function LandingPage() {
           locale === "ko" ? "relative z-40" : "absolute inset-x-0 top-0 z-40"
         }
       >
-        <header className="relative flex items-center justify-between px-5 py-4 sm:px-8">
-          <div ref={symbolMenuRef} className="relative shrink-0">
+        <header className="relative flex items-start justify-between px-5 pt-8 pb-0 sm:px-8">
+          <div className="shrink-0">
             <button
               type="button"
-              className="cursor-pointer"
-              aria-label={t.menu}
-              aria-expanded={symbolMenuOpen}
-              aria-controls={symbolMenuId}
-              onClick={() => setSymbolMenuOpen((open) => !open)}
+              aria-label="GREETINGS FOLKs"
+              className="cursor-pointer border-0 bg-transparent p-0"
+              onClick={() => selectLandingView("service")}
             >
               <Image
-                src="/images/GF_SYMBOL.png"
-                alt=""
-                width={600}
-                height={600}
+                src="/images/GF_Logotype_Stamp.png"
+                alt="GREETINGS FOLKs"
+                width={2157}
+                height={185}
                 priority
-                className="h-12 w-auto"
+                className="h-6 w-auto"
               />
             </button>
-            {symbolMenuOpen ? (
-              <div
-                id={symbolMenuId}
-                role="menu"
-                className="absolute top-full left-0 z-50 mt-2 w-56 border-2 border-[#fe0000] bg-[#f7f4f0] bg-[length:1600px_auto] bg-[position:center_18%] bg-no-repeat"
-                style={{ backgroundImage: "url('/images/paper_texture_1.jpg')" }}
-              >
-                <Link
-                  role="menuitem"
-                  href="/cards"
-                  className="font-display block border-b-2 border-[#fe0000] px-6 py-2.5 text-center text-sm tracking-[0.04em] text-black hover:bg-black/5"
-                  onClick={() => setSymbolMenuOpen(false)}
-                >
-                  {t.menuSendLetter}
-                </Link>
+            <nav
+              aria-label={t.menu}
+              className="mt-8 flex flex-col items-start gap-2.5"
+              style={{
+                perspective: "700px",
+                transform: navMotion === "up" ? "translateY(-2.25rem)" : undefined,
+                opacity: navMotion === "up" ? 0 : 1,
+                pointerEvents: navMotion === "up" || navMotion === "tucked" ? "none" : undefined,
+                transition:
+                  navMotion === "up" ? "transform 520ms ease-in, opacity 520ms ease-in" : "none",
+              }}
+            >
+              {[
                 <button
+                  key="service"
                   type="button"
-                  role="menuitem"
                   aria-current={landingView === "service" ? "page" : undefined}
-                  className={`font-display block w-full cursor-pointer border-b-2 border-[#fe0000] px-6 py-2.5 text-center text-sm tracking-[0.04em] hover:bg-black/5 ${
-                    landingView === "service" ? "text-[#fe0000]" : "text-black"
+                  className={`font-display cursor-pointer text-left text-sm leading-snug tracking-[0.02em] ${
+                    landingView === "service" ? "text-[#fe0000]" : "text-black hover:text-[#fe0000]"
                   }`}
-                  onClick={() => {
-                    selectLandingView("service");
-                    setSymbolMenuOpen(false);
-                  }}
+                  onClick={() => selectLandingView("service")}
                 >
                   {t.landingService}
-                </button>
+                </button>,
+                <Link
+                  key="send"
+                  href="/cards"
+                  className="font-display text-left text-sm leading-snug tracking-[0.02em] text-black hover:text-[#fe0000]"
+                >
+                  {t.menuSendLetter}
+                </Link>,
                 <button
+                  key="story"
                   type="button"
-                  role="menuitem"
                   aria-current={landingView === "story" ? "page" : undefined}
-                  className={`font-display block w-full cursor-pointer border-b-2 border-[#fe0000] px-6 py-2.5 text-center text-sm tracking-[0.04em] hover:bg-black/5 ${
-                    landingView === "story" ? "text-[#fe0000]" : "text-black"
+                  className={`font-display cursor-pointer text-left text-sm leading-snug tracking-[0.02em] ${
+                    landingView === "story" ? "text-[#fe0000]" : "text-black hover:text-[#fe0000]"
                   }`}
-                  onClick={() => {
-                    selectLandingView("story");
-                    setSymbolMenuOpen(false);
-                  }}
+                  onClick={() => selectLandingView("story")}
                 >
                   {t.landingStory}
-                </button>
+                </button>,
                 <Link
-                  role="menuitem"
+                  key="all"
                   href="/cards?view=all"
-                  className="font-display block px-6 py-2.5 text-center text-sm tracking-[0.04em] text-black hover:bg-black/5"
-                  onClick={() => setSymbolMenuOpen(false)}
+                  className="font-display text-left text-sm leading-snug tracking-[0.02em] text-black hover:text-[#fe0000]"
                 >
                   {t.viewAll}
-                </Link>
-              </div>
-            ) : null}
+                </Link>,
+              ].map((item, index) => (
+                <div key={index} style={navItemStyle(navMotion, index)}>
+                  {item}
+                </div>
+              ))}
+            </nav>
           </div>
 
           <div className="hidden md:block">
@@ -483,7 +494,7 @@ export function LandingPage() {
       ) : null}
 
       {locale === "ko" ? (
-        <div className="mx-auto w-full max-w-[960px] px-4 pt-4 pb-16 sm:px-8">
+        <div className="mx-auto -mt-28 w-full max-w-[960px] px-4 pb-16 sm:px-8">
           <div className="relative pl-[20%]">
             <div
               className="relative"
@@ -495,9 +506,12 @@ export function LandingPage() {
                 }`,
               }}
             >
-              <div
-                className="group absolute origin-center"
+              <button
+                type="button"
+                className="group absolute origin-center cursor-pointer border-0 bg-transparent p-0"
                 style={{ left: "-50%", top: "24%", width: "91%", transform: "rotate(-9deg)" }}
+                aria-label={shownView === "service" ? t.landingStory : t.landingService}
+                onClick={() => selectLandingView(shownView === "service" ? "story" : "service")}
               >
                 <div className="relative" style={{ perspective: "800px" }}>
                   <Image
@@ -507,10 +521,31 @@ export function LandingPage() {
                     height={2646}
                     priority
                     sizes="(min-width: 960px) 820px, 90vw"
-                    className="h-auto w-full"
+                    className="relative z-0 h-auto w-full"
+                  />
+                  <Image
+                    src={
+                      shownView === "service"
+                        ? "/images/about_us_korean_inside.png"
+                        : "/images/how_to_korean_inside.png"
+                    }
+                    alt=""
+                    width={1767}
+                    height={1320}
+                    sizes="(min-width: 960px) 520px, 60vw"
+                    className="pointer-events-none absolute z-[1] h-auto"
+                    style={{ left: "17%", top: "-5%", width: "66%" }}
+                  />
+                  <Image
+                    src="/images/red_envelope_front.webp"
+                    alt=""
+                    width={3829}
+                    height={2644}
+                    sizes="(min-width: 960px) 820px, 90vw"
+                    className="pointer-events-none absolute inset-0 z-[2] h-full w-full"
                   />
                   <div
-                    className="absolute -top-[5%] left-0 w-full origin-top transition-transform duration-700 ease-out motion-safe:group-hover:rotate-x-[62deg] motion-safe:group-hover:drop-shadow-[0_14px_10px_rgba(0,0,0,0.22)]"
+                    className="absolute -top-[5%] left-0 z-[3] w-full origin-top transition-transform duration-700 ease-out motion-safe:group-hover:rotate-x-[60deg] motion-safe:group-hover:drop-shadow-[0_14px_10px_rgba(0,0,0,0.22)]"
                     style={{ transformStyle: "preserve-3d" }}
                   >
                     <Image
@@ -523,38 +558,33 @@ export function LandingPage() {
                     />
                   </div>
                 </div>
-              </div>
+              </button>
               <div className="absolute inset-0 z-[1]">
-                <PaperRoll
-                  ref={paperRef}
+                <TriFold
+                  ref={foldRef}
                   src={
                     shownView === "service" ? posters.how.src : posters.about.src
                   }
                   alt={
                     shownView === "service" ? posters.how.alt : posters.about.alt
                   }
-                  width={
-                    shownView === "service"
-                      ? posters.how.width
-                      : posters.about.width
-                  }
-                  height={
-                    shownView === "service"
-                      ? posters.how.height
-                      : posters.about.height
-                  }
-                  progress={rollProgress}
                 />
               </div>
+              {shownView === "service" ? (
+                <div
+                  className={`absolute inset-x-0 bottom-[35%] z-20 flex justify-center transition-opacity duration-500 ${
+                    rollProgress === 0 && !ctaHidden
+                      ? "opacity-100"
+                      : "pointer-events-none opacity-0"
+                  }`}
+                >
+                  <Button variant="primary" href="/cards">
+                    {t.landingCta}
+                  </Button>
+                </div>
+              ) : null}
             </div>
           </div>
-          {shownView === "service" ? (
-            <div className="mt-10 flex flex-col items-center">
-              <Button variant="primary" href="/cards">
-                {t.landingCta}
-              </Button>
-            </div>
-          ) : null}
         </div>
       ) : landingView === "service" ? (
         <div key="service" className="relative">
